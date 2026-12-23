@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ابحث واستمع</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Amiri+Quran&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f4;--ink:#10291f;--green:#0f6b4c;--line:#bcd3c6;--gold:#a67c1e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1c17;--ink:#e7f0ea;--green:#5cc39c;--line:#27473a;--gold:#d8b45a}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Amiri,serif}
+main{max-width:640px;margin:auto;padding:24px 16px}
+h1{color:var(--green);margin:0 0 12px}
+input,select{width:100%;box-sizing:border-box;font:inherit;font-size:20px;padding:12px;margin-bottom:10px;border:2px solid var(--line);border-radius:12px;background:transparent;color:inherit}
+input:focus{border-color:var(--green);outline:none}
+article{padding:18px 0;border-bottom:1px solid var(--line)}
+.v{font-family:'Amiri Quran',Amiri,serif;font-size:26px;line-height:2.2;margin:0}
+small{color:var(--gold);font-size:16px;display:block;margin-bottom:8px}
+button,a{font:inherit;font-size:17px;padding:6px 18px;border-radius:20px;border:1px solid var(--green);background:transparent;color:var(--green);text-decoration:none;margin-left:8px;display:inline-block}
+button.on{background:var(--green);color:var(--bg)}
+</style>
+</head>
+<body>
+<main>
+<h1>ابحث واستمع</h1>
+<input id="q" placeholder="جزء من الآية، أو اسم السورة، أو 2:255" disabled>
+<select id="r" aria-label="القارئ"></select>
+<p id="s">جارٍ تحميل القرآن…</p>
+<div id="out"></div>
+<button id="more" hidden>المزيد</button>
+</main>
+<script>
+// لإضافة قارئ: ['رمز القارئ','اسمه']
+const RECITERS=[['ar.minshawi','محمد صديق المنشاوي']];
+const $=id=>document.getElementById(id);
+RECITERS.forEach(([v,n])=>$('r').add(new Option(n,v)));
+const norm=t=>t.normalize('NFC').replace(/[\p{M}\u0640\u06D6-\u06ED\uFEFF]/gu,'')
+ .replace(/[أإآٱ]/g,'ا').replace(/[ىئی]/g,'ي').replace(/[ةہە]/g,'ه').replace(/ک/g,'ك').replace(/ؤ/g,'و').replace(/\s+/g,'');
+const surahKey=t=>norm(t).replace(/^سوره/,'').replace(/^ال/,'');
+let all=[],found=[],shown=0,player=new Audio(),active=null;
+
+function stop(){player.pause();if(active){active.textContent='استماع';active.className='';active=null}}
+function play(btn,num){
+ const same=btn===active;stop();if(same)return;
+ active=btn;btn.textContent='إيقاف';btn.className='on';
+ player.src=`https://cdn.islamic.network/quran/audio/128/${$('r').value}/${num}.mp3`;
+ player.play().catch(()=>{stop();$('s').textContent='تعذّر تشغيل الصوت، تأكد من الإنترنت.'});
+}
+player.onended=stop;
+$('r').onchange=stop;
+
+function show(){
+ found.slice(shown,shown+30).forEach(a=>{
+  const el=document.createElement('article');
+  el.innerHTML=`<p class="v">${a.text}</p><small>${a.name}، آية ${a.n}</small><button>استماع</button><a target="_blank" rel="noopener">بحث عن فيديو</a>`;
+  el.querySelector('button').onclick=e=>play(e.target,a.id);
+  el.querySelector('a').href='https://www.youtube.com/results?search_query='+encodeURIComponent(`المنشاوي ${a.name} آية ${a.n}`);
+  $('out').append(el);
+ });
+ shown+=30;$('more').hidden=shown>=found.length;
+}
+$('more').onclick=show;
+
+function search(){
+ stop();$('out').innerHTML='';$('more').hidden=true;
+ const raw=$('q').value.trim(),ref=raw.match(/^(\d+)\s*:\s*(\d+)$/),q=norm(raw);
+ if(!ref&&q.length<2){$('s').textContent='اكتب حرفين على الأقل.';return}
+ const byName=all.filter(a=>a.sk===surahKey(raw));
+ found=ref?all.filter(a=>a.s==ref[1]&&a.n==ref[2])
+  :q.startsWith('سوره')&&byName.length?byName:all.filter(a=>a.key.includes(q));
+ if(!found.length)found=byName;
+ $('s').textContent=found.length?`عدد النتائج: ${found.length}`:'لم نجد الآية، جرّب كلمتين منها فقط.';
+ shown=0;show();
+}
+
+fetch('https://api.alquran.cloud/v1/quran/quran-simple')
+ .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()})
+ .then(j=>{
+  j.data.surahs.forEach(s=>s.ayahs.forEach(a=>all.push({id:a.number,s:s.number,n:a.numberInSurah,name:s.name,sk:surahKey(s.name),text:a.text,key:norm(a.text)})));
+  $('q').disabled=false;$('q').oninput=search;$('s').textContent=`تم تحميل ${all.length} آية ✓`;
+ })
+ .catch(e=>$('s').textContent=`ما تحمّل القرآن (${e.message}). نزّل الملف وافتحه بمتصفح Chrome والنت شغال، مو من داخل المعاينة.`);
+</script>
+</body>
+</html>
