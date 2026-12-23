@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ابحث واستمع</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Amiri+Quran&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f4;--ink:#10291f;--green:#0f6b4c;--line:#bcd3c6;--gold:#a67c1e;color-scheme:light}
+[hidden]{display:none!important}nav{display:flex;gap:4px;margin-bottom:16px}nav button{flex:1;margin:0;padding:6px 2px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:center}td,th{padding:6px 1px;border-bottom:1px solid var(--line)}tr.now{background:var(--green);color:var(--bg)}
+:root[data-theme=dark]{--bg:#0d1c17;--ink:#e7f0ea;--green:#5cc39c;--line:#27473a;--gold:#d8b45a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Amiri,serif}
+main{max-width:640px;margin:auto;padding:24px 16px}
+h1{color:var(--green);margin:0 0 12px}
+input,select{width:100%;box-sizing:border-box;font:inherit;font-size:20px;padding:12px;margin-bottom:10px;border:2px solid var(--line);border-radius:12px;background:transparent;color:inherit}
+input:focus{border-color:var(--green);outline:none}
+article{padding:18px 0;border-bottom:1px solid var(--line)}
+.v{font-family:'Amiri Quran',Amiri,serif;font-size:26px;line-height:2.2;margin:0}
+small{color:var(--gold);font-size:16px;display:block;margin-bottom:8px}
+button,a{font:inherit;font-size:17px;padding:6px 18px;border-radius:20px;border:1px solid var(--green);background:transparent;color:var(--green);text-decoration:none;margin-left:8px;display:inline-block}
+button.on{background:var(--green);color:var(--bg)}
+</style>
+</head>
+<body>
+<main>
+<p><button id="th"></button></p><nav><button class="on">القرآن</button><button>الصلاة</button><button>الأحاديث</button><button>خدمات</button></nav>
+<section id="t0">
+<input id="q" placeholder="جزء من الآية، أو اسم السورة، أو 2:255" disabled>
+<select id="r" aria-label="القارئ"></select>
+<p id="s">جارٍ تحميل القرآن…</p>
+<div id="out"></div>
+<button id="more" hidden>المزيد</button></section>
+<section id="t1" hidden><select id="city"></select><select id="hm"></select>
+<select id="off"><option value="0">تعديل الهجري: 0</option><option>-2</option><option>-1</option><option>1</option><option>2</option></select>
+<table id="tb"></table><p>أوقات محسوبة فلكياً (المنهج الجعفري)، وقد تختلف دقائق عن التقويم الرسمي. طابقها معه، خصوصاً للإمساك. بداية الشهر حسب رؤية مرجعك.</p></section>
+<section id="t2" hidden><input id="hq" placeholder="اكتب كلمة أو جزءاً من الحديث"><label><input type="checkbox" id="sah" checked style="width:auto"> المصحَّح فقط</label> <button id="hb">بحث</button><p id="hs"></p><div id="hout"></div></section>
+<section id="t3" hidden><h2>للتواصل</h2><a href="https://wa.me/9647771289612">واتساب 07771289612</a>
+<h2>ادعم التطبيق</h2><p>ماستر كارد (كي)، رقم الحساب:</p><p class="v">5048641020</p></section>
+</main>
+<script>
+// لإضافة قارئ: ['رمز القارئ','اسمه']
+const RECITERS=[['ar.minshawi','محمد صديق المنشاوي']];
+const $=id=>document.getElementById(id);
+RECITERS.forEach(([v,n])=>$('r').add(new Option(n,v)));
+const norm=t=>t.normalize('NFC').replace(/[\p{M}\u0640\u06D6-\u06ED\uFEFF]/gu,'')
+ .replace(/[أإآٱ]/g,'ا').replace(/[ىئی]/g,'ي').replace(/[ةہە]/g,'ه').replace(/ک/g,'ك').replace(/ؤ/g,'و').replace(/\s+/g,'');
+const surahKey=t=>norm(t).replace(/^سوره/,'').replace(/^ال/,'');
+let all=[],found=[],shown=0,player=new Audio(),active=null;
+
+function stop(){player.pause();if(active){active.textContent='استماع';active.className='';active=null}}
+function play(btn,num){
+ const same=btn===active;stop();if(same)return;
+ active=btn;btn.textContent='إيقاف';btn.className='on';
+ player.src=`https://cdn.islamic.network/quran/audio/128/${$('r').value}/${num}.mp3`;
+ player.play().catch(()=>{stop();$('s').textContent='تعذّر تشغيل الصوت، تأكد من الإنترنت.'});
+}
+player.onended=stop;
+$('r').onchange=stop;
+
+function show(){
+ found.slice(shown,shown+30).forEach(a=>{
+  const el=document.createElement('article');
+  el.innerHTML=`<p class="v">${a.text}</p><small>${a.name}، آية ${a.n}</small><button>استماع</button><a target="_blank" rel="noopener">بحث عن فيديو</a>`;
+  el.querySelector('button').onclick=e=>play(e.target,a.id);
+  el.querySelector('a').href='https://www.youtube.com/results?search_query='+encodeURIComponent(`المنشاوي ${a.name} آية ${a.n}`);
+  $('out').append(el);
+ });
+ shown+=30;$('more').hidden=shown>=found.length;
+}
+$('more').onclick=show;
+
+function search(){
+ stop();$('out').innerHTML='';$('more').hidden=true;
+ const raw=$('q').value.trim(),ref=raw.match(/^(\d+)\s*:\s*(\d+)$/),q=norm(raw);
+ if(!ref&&q.length<2){$('s').textContent='اكتب حرفين على الأقل.';return}
+ const byName=all.filter(a=>a.sk===surahKey(raw));
+ found=ref?all.filter(a=>a.s==ref[1]&&a.n==ref[2])
+  :q.startsWith('سوره')&&byName.length?byName:all.filter(a=>a.key.includes(q));
+ if(!found.length)found=byName;
+ $('s').textContent=found.length?`عدد النتائج: ${found.length}`:'لم نجد الآية، جرّب كلمتين منها فقط.';
+ shown=0;show();
+}
+
+fetch('https://api.alquran.cloud/v1/quran/quran-simple')
+ .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()})
+ .then(j=>{
+  j.data.surahs.forEach(s=>s.ayahs.forEach(a=>all.push({id:a.number,s:s.number,n:a.numberInSurah,name:s.name,sk:surahKey(s.name),text:a.text,key:norm(a.text)})));
+  $('q').disabled=false;$('q').oninput=search;$('s').textContent=`تم تحميل ${all.length} آية ✓`;
+ })
+ .catch(e=>$('s').textContent=`ما تحمّل القرآن (${e.message}). نزّل الملف وافتحه بمتصفح Chrome والنت شغال، مو من داخل المعاينة.`);
+</script>
+<script>
+const root=document.documentElement;
+const setT=t=>{root.dataset.theme=localStorage.theme=t;$('th').textContent=t=='dark'?'☀️ وضع نهاري':'🌙 وضع ليلي'};
+setT(localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+$('th').onclick=()=>setT(root.dataset.theme=='dark'?'light':'dark');
+const tabs=[...document.querySelectorAll('nav button')];
+tabs.forEach((b,i)=>b.onclick=()=>tabs.forEach((x,j)=>{x.className=i==j?'on':'';$('t'+j).hidden=i!=j}));
+
+const C={'بغداد':[33.315,44.366],'النجف':[32,44.335],'كربلاء':[32.616,44.025],'البصرة':[30.508,47.783],'الحلة':[32.482,44.419],'الديوانية':[31.99,44.926],'الناصرية':[31.052,46.261],'العمارة':[31.836,47.145],'الكوت':[32.512,45.818],'السماوة':[31.31,45.28],'سامراء':[34.198,43.875],'بعقوبة':[33.747,44.644],'كركوك':[35.468,44.392],'الموصل':[36.34,43.13],'أربيل':[36.191,44.009]};
+const M=['محرم','صفر','ربيع الأول','ربيع الآخر','جمادى الأولى','جمادى الآخرة','رجب','شعبان','رمضان','شوال','ذو القعدة','ذو الحجة'];
+const R=Math.PI/180,sin=d=>Math.sin(d*R),cos=d=>Math.cos(d*R);
+function times(d,lat,lng){
+ const D=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5+2440588-2451545-lng/360;
+ const g=357.529+.98560028*D,q=280.459+.98564736*D,L=q+1.915*sin(g)+.02*sin(2*g),e=23.439-36e-8*D;
+ const dec=Math.asin(sin(e)*sin(L))/R,RA=Math.atan2(cos(e)*sin(L),cos(L))/R/15;
+ const noon=15-lng/15-((((q/15-RA)%24)+36)%24-12);
+ const a=x=>Math.acos((-sin(x)-sin(lat)*sin(dec))/(cos(lat)*cos(dec)))/R/15;
+ const f=noon-a(16),s=noon+a(.833);
+ return[f,noon-a(.833),noon,s,noon+a(4),s+(f+24-s)/2];
+}
+const fmt=t=>{const m=Math.round(t*60);return((Math.floor(m/60)+11)%12+1)+':'+String(m%60).padStart(2,'0')};
+const hf=new Intl.DateTimeFormat('en-u-ca-islamic-umalqura',{day:'numeric',month:'numeric'});
+function hij(d){const p=hf.formatToParts(new Date(+d+$('off').value*864e5)),v=k=>+p.find(x=>x.type==k).value;return[v('day'),v('month')]}
+const today=new Date();today.setHours(12,0,0,0);
+function draw(){
+ localStorage.city=$('city').value;
+ let days=[];
+ for(let i=-35;i<430;i++){const d=new Date(+today+i*864e5);
+  if(hij(d)[1]==$('hm').value)days.push(d);
+  else if(days.length){if(days[days.length-1]>=today)break;days=[]}}
+ $('tb').innerHTML='<tr><th>اليوم</th><th>فجر</th><th>شروق</th><th>ظهر</th><th>غروب</th><th>مغرب</th><th>نصف الليل</th></tr>'+days.map(d=>`<tr class="${+d==+today?'now':''}"><td>${hij(d)[0]}<br>${d.getDate()}/${d.getMonth()+1}</td>${times(d,...C[$('city').value]).map(t=>`<td>${fmt(t)}</td>`).join('')}</tr>`).join('');
+}
+Object.keys(C).forEach(c=>$('city').add(new Option(c,c)));
+M.forEach((m,i)=>$('hm').add(new Option(m,i+1)));
+if(C[localStorage.city])$('city').value=localStorage.city;
+$('hm').value=hij(today)[1];
+$('city').onchange=$('hm').onchange=$('off').onchange=draw;draw();
+
+async function hadith(){
+ const q=$('hq').value.trim();if(q.length<3){$('hs').textContent='اكتب ٣ أحرف على الأقل.';return}
+ $('hs').textContent='جارٍ البحث…';$('hout').textContent='';
+ const url=v=>`https://www.thaqalayn-api.net/api/${v}/query?limit=50&q=${encodeURIComponent(q)}`;
+ try{
+  let r=await fetch(url('v3'));if(!r.ok)r=await fetch(url('v2'));
+  if(!r.ok)throw 0;
+  const j=await r.json();
+  let list=(Array.isArray(j)?j:j.results||j.data||[]).map(x=>x.hadith||x).map(a=>({a,g:a.majlisiGrading||a.mohseniGrading||a.behbudiGrading||''}));
+  if($('sah').checked)list=list.filter(x=>x.g.includes('صحيح'));
+  list.forEach(({a,g})=>{const el=document.createElement('article'),p=document.createElement('p'),s=document.createElement('small');
+   p.textContent=a.arabicText||'';s.textContent=`${a.book||a.bookId||''}، التصحيح: ${g||'غير مذكور'}`;el.append(p,s);$('hout').append(el)});
+  $('hs').textContent=list.length?`عدد النتائج: ${list.length}`:'ما لگينا. جرب كلمة ثانية، أو شيل علامة «المصحَّح فقط».';
+ }catch(e){$('hs').textContent='تعذّر البحث، تأكد من النت.'}
+}
+$('hb').onclick=$('hq').onchange=hadith;
+</script>
+</body>
+</html>
